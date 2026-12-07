@@ -1,145 +1,115 @@
-// Every line anybody says, and every line the room answers with. Bram the keeper
-// remembers what Wren has done: his talk lines branch on the world's flags, so the
-// same click never repeats itself and a stuck player always gets the next hint.
-import { ITEMS } from './config.js';
+// Every line of talk in The Last Light of Gull Rock.
+// Bram remembers what you have done: his hints branch on the flags, so
+// he always points at the next step of the puzzle and never repeats a
+// solved one. Wrong uses answer with story, never with silence.
 
-// Bram's talk. Each entry is picked by the first matching condition, top to bottom.
-export const BRAM_TALK = [
-  {
-    when: (w) => w.flags.lit,
-    lines: [
-      { who: 'Bram', text: 'There she burns! Look at her go, Wren. The Kestrel will see us from ten miles out.' },
-      { who: 'Bram', text: 'Forty years I kept this light, and tonight you kept it. Gull Rock is proud of you, lad.' },
-    ],
-  },
-  {
-    when: (w) => w.flags.oiled,
-    lines: [
-      { who: 'Bram', text: 'The lens is oiled and drinking the light already. Now — a spark. Strike the flint on it.' },
-      { who: 'Wren', text: 'One spark, and the whole coast sees us.' },
-    ],
-  },
-  {
-    when: (w) => w.hasItem('oil'),
-    lines: [
-      { who: 'Bram', text: 'You found the oil! Pour it slow over the lens — she takes it like a thirsty cat.' },
-      { who: 'Wren', text: 'And then the flint. The drawer, remember?' },
-    ],
-  },
-  {
-    when: (w) => w.hasItem('flint'),
-    lines: [
-      { who: 'Bram', text: 'Flint in hand — good. But a spark on a dry lens is just a spark. Oil first, from the cabinet.' },
-      { who: 'Bram', text: 'Your brass key opens it. I hung the spare on your own belt this morning, forgetful old fool that I am.' },
-    ],
-  },
-  {
-    when: (w) => w.flags.metBram,
-    lines: [
-      { who: 'Bram', text: 'The lamp is dark and the Kestrel is coming through the fog. Oil lives in the wall cabinet — your brass key opens it.' },
-      { who: 'Bram', text: 'And the flint striker? Check the desk drawer. I keep it there so the damp never takes it.' },
-    ],
-  },
-  {
-    when: () => true,
-    lines: [
-      { who: 'Bram', text: 'Wren! Thank the tide you came. The lamp is dark and the mail ship Kestrel is making for the point.' },
-      { who: 'Bram', text: 'Oil the lens, then strike a spark. Oil is in the wall cabinet — your brass key opens it. Flint is in the desk drawer.' },
-    ],
-  },
+export const INTRO_LINES = [
+  { who: 'Wren', text: 'The lamp is dark, and the Kestrel is coming through the fog. If she reaches the rocks before the light is up...' },
+  { who: 'Old Bram', text: 'Then light it, lad. The drawer, the cabinet, the lens. You know the order. I taught you myself, back when my knees still worked.' },
 ];
 
-// What examining each hotspot says. Functions take the world for state-aware lines.
-export const EXAMINE = {
-  lens: (w) => w.flags.lit
-    ? 'The great lens turns, throwing its beam across the black water. Gull Rock is awake.'
-    : w.flags.oiled
-      ? 'The lens gleams, oiled and ready. It only wants a spark now.'
-      : 'The great lens stands dark and dry. Without oil and a spark, it is just pretty glass.',
-  window: (w) => {
-    const d = w.ship.distance;
-    if (w.flags.lit) return 'Through the glass: the Kestrel turning away from the rocks, safe in our beam.';
-    if (d > 2) return 'The Kestrel, a dark shape in the fog, still far out. There is time — but not much.';
-    if (d > 1) return 'The Kestrel is closer now. Her running lights wink through the fog. Hurry, Wren.';
-    return 'The Kestrel is nearly on the rocks! Her bow is a black knife in the fog. Light the lamp NOW.';
-  },
-  bram: () => 'Old Bram, forty years keeper of this light, wrapped in his chair by the stove. He knows every bolt in this room.',
-  cabinet: (w) => w.flags.cabinetOpen
-    ? 'The oil cabinet stands open, its shelves bare now.'
-    : 'A stout wall cabinet, locked. A brass plate reads: OIL — KEEP DRY.',
-  drawer: (w) => w.flags.drawerOpen
-    ? 'The drawer is open. It smells of cedar and old paper.'
-    : 'The desk drawer, shut tight against the sea-damp.',
-  logbook: () => 'The keeper’s logbook, open at today’s page. Bram’s handwriting, all capitals and worry.',
-  stove: () => 'The little stove ticks with heat. Bram’s kettle sings on top of it. The room’s only warm corner.',
-};
+export const DRAWER_LINES = [
+  { who: 'Wren', text: 'The flint striker. Still where Bram left it, under the logbook.' },
+];
 
-// Using an inventory item on a hotspot. Returns { lines, ok } — ok means the use worked.
-export function useItemOn(itemId, hotspotId, w) {
-  if (hotspotId === 'cabinet' && itemId === 'key') {
-    if (w.flags.cabinetOpen) return { lines: ['The cabinet is already open.'], ok: false };
-    w.flags.cabinetOpen = true;
-    w.giveItem('oil');
-    return {
-      lines: [
-        'The brass key turns with a satisfying clunk. Inside: a full can of lamp oil.',
-        'Wren takes the oil can.',
-      ],
-      ok: true,
-    };
-  }
-  if (hotspotId === 'lens' && itemId === 'oil') {
-    if (w.flags.oiled) return { lines: ['The lens is already oiled. It gleams, waiting for a spark.'], ok: false };
-    w.flags.oiled = true;
-    w.removeItem('oil');
-    return { lines: ['Wren pours the oil slow over the great lens. The glass drinks it, amber and bright.'], ok: true };
-  }
-  if (hotspotId === 'lens' && itemId === 'flint') {
-    if (!w.flags.oiled) {
-      return { lines: ['The flint strikes — a spark jumps and dies. The lens is bone dry; a spark has nothing to catch.'], ok: false };
-    }
-    if (w.flags.lit) return { lines: ['The lamp already burns. No more sparks needed.'], ok: false };
-    w.flags.lit = true;
-    return { lines: ['The flint strikes — the spark catches! The lens blooms with light, and the beam sweeps out to sea.'], ok: true };
-  }
-  if (hotspotId === 'bram' && itemId === 'oil') return { lines: ['Bram waves the oil can away. “Not for me, lad. For the lens.”'], ok: false };
-  if (hotspotId === 'bram' && itemId === 'flint') return { lines: ['Bram chuckles. “Careful with that near my beard, Wren.”'], ok: false };
-  if (hotspotId === 'bram' && itemId === 'letter') return { lines: ['Bram squints at the letter. “Harbourmaster’s orders, same as ever. Light the lamp.”'], ok: false };
-  if (hotspotId === 'cabinet' && itemId === 'flint') return { lines: ['The flint only scratches the lock. The cabinet wants a key, not a spark.'], ok: false };
-  if (hotspotId === 'drawer' && itemId === 'key') return { lines: ['The drawer has no lock — it just needs a pull. The key is not needed here.'], ok: false };
-  if (itemId === 'letter') return { lines: ['Wren holds up the letter. The room does not answer letters.'], ok: false };
-  return { lines: [`That does nothing useful. The ${ITEMS[itemId].name.toLowerCase()} belongs somewhere else.`], ok: false };
-}
+export const CABINET_LINES = [
+  { who: 'Wren', text: 'The key turns. Oil can, full to the brim. One step closer to light.' },
+];
 
-// Opening a hotspot with bare hands.
-export function openHotspot(hotspotId, w) {
-  if (hotspotId === 'cabinet') {
-    if (w.flags.cabinetOpen) return ['The cabinet stands open.'];
-    return ['Locked fast. The brass key on your belt should open it.'];
-  }
-  if (hotspotId === 'drawer') {
-    if (!w.flags.drawerOpen) {
-      w.flags.drawerOpen = true;
-      w.giveItem('flint');
-      return ['The drawer slides open. Inside, wrapped in oilcloth: the flint striker.', 'Wren takes the flint striker.'];
-    }
-    return ['The drawer is open and empty now.'];
-  }
-  if (hotspotId === 'logbook') {
+export const CABINET_LOCKED_LINES = [
+  { who: 'Wren', text: 'Locked tight. The brass key in my pocket should fit this.' },
+];
+
+export const OILED_LINES = [
+  { who: 'Wren', text: 'Oil runs down the glass in slow amber ribbons. Now it only wants a spark.' },
+];
+
+export const DRY_FLINT_LINES = [
+  { who: 'Wren', text: 'A spark jumps, dies on the dry glass. A spark has nothing to catch. Oil first, then fire.' },
+];
+
+export const LIT_LINES = [
+  { who: 'Old Bram', text: 'There she burns! Look at her go, lad. The Kestrel will see us from ten miles out.' },
+];
+
+export const OIL_ON_BRAM_LINES = [
+  { who: 'Old Bram', text: 'Not for me, lad. For the lens. I take my oil in tea, and only on Sundays.' },
+];
+
+export const FLINT_ON_BRAM_LINES = [
+  { who: 'Old Bram', text: 'Put that away before you set my beard alight. The lens, lad. The lens.' },
+];
+
+export const KEY_ON_DRAWER_LINES = [
+  { who: 'Wren', text: 'The drawer has no lock. It just sticks in the damp. A good pull does it.' },
+];
+
+export const LETTER_LINES = [
+  { who: 'Wren', text: 'The letter is for the harbormaster, once the ship is safe. Not for that.' },
+];
+
+export const GENERIC_WRONG_LINES = [
+  { who: 'Wren', text: 'That does nothing here. The lamp still waits.' },
+];
+
+// Bram's hint, branched on what the player has already done. He always
+// names the next step, so a stuck player only has to ask him.
+export function bramLines(state) {
+  const f = state.flags;
+  if (!f.metBram) {
     return [
-      '“FOG SINCE NOON. KESTREL DUE BEFORE MIDNIGHT. LAMP MUST BURN. — B.”',
-      'Under it, in a shakier hand: “Flint in the drawer. Oil in the cabinet. Do not forget again.”',
+      { who: 'Old Bram', text: 'Wren. Good, you came. The lamp is dark and the Kestrel is out there in the fog, feeling her way toward the rocks.' },
+      { who: 'Old Bram', text: 'First the drawer, lad. My flint striker is in it. Then the cabinet — your brass key opens it — and the oil goes on the lens. Flint last, on the oiled glass.' },
     ];
   }
-  return null; // not an openable hotspot
+  if (!f.drawerOpen) {
+    return [{ who: 'Old Bram', text: 'The drawer, lad. My flint striker sleeps in the desk drawer, under the logbook.' }];
+  }
+  if (!f.cabinetOpen) {
+    return [{ who: 'Old Bram', text: 'The cabinet on the far wall holds the oil. Your brass key fits it. Oil is no good in a can, lad — it belongs on the glass.' }];
+  }
+  if (!f.oiled) {
+    return [{ who: 'Old Bram', text: 'Pour the oil over the lens, slow and steady. Glass drinks it. Then, and only then, the flint.' }];
+  }
+  if (!f.lit) {
+    return [{ who: 'Old Bram', text: 'The lens gleams, oiled and ready. Strike the flint on it now, lad. One good spark and the whole rock wakes up.' }];
+  }
+  return [{ who: 'Old Bram', text: 'She burns, lad. She burns. The Kestrel is safe, and so is my old heart.' }];
 }
 
-export const LOGBOOK_LINES = [
-  '“FOG SINCE NOON. KESTREL DUE BEFORE MIDNIGHT. LAMP MUST BURN. — B.”',
-  'Under it, in a shakier hand: “Flint in the drawer. Oil in the cabinet. Do not forget again.”',
-];
-
-export const WIN_LINES = [
-  'The beam sweeps the fog — and there she is. The Kestrel turns, her lights dipping in thanks, and slides past the rocks into safe water.',
-  'Bram is already asleep in his chair, smiling. Gull Rock keeps its light tonight.',
-];
+// One-line examinations, for hotspots with nothing to open.
+export function examineLines(hotspotId, state) {
+  const f = state.flags;
+  switch (hotspotId) {
+    case 'window': {
+      if (f.lit) return [{ who: 'Wren', text: 'The Kestrel turns for the harbour, safe in our light. She will tie up by dawn.' }];
+      if (state.shipStep >= 2) return [{ who: 'Wren', text: 'The Kestrel is nearly here — I can see her lanterns now, close enough to count. Hurry.' }];
+      if (state.shipStep >= 1) return [{ who: 'Wren', text: 'The Kestrel, closing in through the fog. She is nearer than she was. The rocks are nearer too.' }];
+      return [{ who: 'Wren', text: 'Fog, grey sea, and far out, a smudge of sail: the mail ship Kestrel, coming in. She needs our light.' }];
+    }
+    case 'lens': {
+      if (f.lit) return [{ who: 'Wren', text: 'The lamp burns bright and steady, throwing its beam across the water. Beautiful. Terrifying, when it was dark.' }];
+      if (f.oiled) return [{ who: 'Wren', text: 'The lens gleams, oiled and ready. It wants a spark — the flint, struck right on the glass.' }];
+      return [{ who: 'Wren', text: 'The great Fresnel lens, dark glass in brass rings. It needs oil first, then a spark. In that order, or nothing catches.' }];
+    }
+    case 'drawer': {
+      if (f.drawerOpen) return [{ who: 'Wren', text: 'The drawer hangs open, empty now but for a pencil stub and a bent nail.' }];
+      return [{ who: 'Wren', text: 'The desk drawer, swollen shut with damp. It gives with a good pull.' }];
+    }
+    case 'logbook': {
+      return [{ who: 'Wren', text: 'The logbook, in Bram’s hand: “Fog at dusk. Kestrel due. Lamp dark. Wren will see to it.” He always believed I would.' }];
+    }
+    case 'cabinet': {
+      if (f.cabinetOpen) return [{ who: 'Wren', text: 'The cabinet stands open, its oil can gone to the lens. A spare wick, a rag, nothing more.' }];
+      return [{ who: 'Wren', text: 'The oil cabinet, locked. The brass key in my pocket should fit — Bram had it cut the winter I arrived.' }];
+    }
+    case 'stove': {
+      return [{ who: 'Wren', text: 'The little stove, kettle humming. Bram’s tea, strong enough to strip paint. Later. The lamp first.' }];
+    }
+    case 'bram': {
+      return [{ who: 'Old Bram', text: 'My knees gave out years ago, lad, but my eyes still work. Ask me, if you are stuck.' }];
+    }
+    default:
+      return [{ who: 'Wren', text: 'Nothing more to see there.' }];
+  }
+}
