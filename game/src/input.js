@@ -1,55 +1,80 @@
-// Pointer input: mouse position in the game's 1280x720 logical space, hovered
-// hotspot, clicks, and the inventory strip. The game is mouse-first (keyboard:
-// Esc deselects, M mutes, Space/click advances dialogue or starts the game).
-import { FIELD } from './config.js';
+// Pointer and keyboard input for The Last Light of Gull Rock.
+// The canvas is drawn at 1280x720 and scaled to fit the window, so every
+// pointer event is mapped back into logical pixels before the world sees
+// it. Hover tracks the hotspot under the cursor for the gold glow and
+// the cursor label; right-click and Esc put the selected item away.
 
-export const ACTION_CONFIRM = 1;
-export const ACTION_MUTE = 2;
-export const ACTION_DESELECT = 4;
+import { VIEW_W, VIEW_H, STRIP_Y, STRIP_H, hotspotAt, inventorySlotAt } from './config.js';
+import { ITEMS } from './config.js';
 
-export function createInput(canvas, world) {
-  let mouse = { x: -1, y: -1, inside: false };
-  let clicked = null; // { x, y } in logical space, consumed by takeClick
-  let actions = 0;
-  let inventoryClick = null; // item id clicked in the strip, consumed by takeInventoryClick
-
-  function toLogical(event) {
-    const rect = canvas.getBoundingClientRect();
-    const scaleX = FIELD.width / rect.width;
-    const scaleY = FIELD.height / rect.height;
-    return { x: (event.clientX - rect.left) * scaleX, y: (event.clientY - rect.top) * scaleY };
+export function attachInput(canvas, world) {
+  function toLogical(ev) {
+    const r = canvas.getBoundingClientRect();
+    const x = ((ev.clientX - r.left) / r.width) * VIEW_W;
+    const y = ((ev.clientY - r.top) / r.height) * VIEW_H;
+    return { x, y };
   }
 
-  canvas.addEventListener('pointermove', (event) => {
-    const p = toLogical(event);
-    mouse = { x: p.x, y: p.y, inside: true };
-  });
-  canvas.addEventListener('pointerleave', () => { mouse.inside = false; });
-  canvas.addEventListener('pointerdown', (event) => {
-    event.preventDefault();
-    const p = toLogical(event);
-    if (event.button === 2) { actions |= ACTION_DESELECT; return; }
-    clicked = p;
-  });
-  canvas.addEventListener('contextmenu', (event) => event.preventDefault());
-  window.addEventListener('keydown', (event) => {
-    if (event.code === 'Space' || event.code === 'Enter') actions |= ACTION_CONFIRM;
-    if (event.code === 'KeyM') actions |= ACTION_MUTE;
-    if (event.code === 'Escape') actions |= ACTION_DESELECT;
+  function cursorLabel() {
+    const s = world.state;
+    const h = world.hover.hotspot;
+    if (s.screen !== 1) return '';
+    if (!h) return '';
+    if (s.selected) {
+      const item = ITEMS[s.selected];
+      return `Use ${item.name} on ${h.label}`;
+    }
+    return h.verb;
+  }
+
+  function refreshHover(ev) {
+    const { x, y } = toLogical(ev);
+    world.hover.x = x;
+    world.hover.y = y;
+    const s = world.state;
+    if (s.screen !== 1 || s.currentLine) {
+      world.hover.hotspot = null;
+      world.hover.label = '';
+      return;
+    }
+    if (y >= STRIP_Y && y < STRIP_Y + STRIP_H) {
+      const slot = inventorySlotAt(x, y);
+      if (slot >= 0 && slot < s.inventory.length) {
+        world.hover.hotspot = null;
+        world.hover.label = ITEMS[s.inventory[slot]].name;
+        return;
+      }
+    }
+    world.hover.hotspot = hotspotAt(x, y);
+    world.hover.label = cursorLabel();
+  }
+
+  canvas.addEventListener('pointermove', refreshHover);
+
+  canvas.addEventListener('pointerdown', (ev) => {
+    if (ev.button === 2) {
+      world.state.selected = null;
+      return;
+    }
+    if (ev.button !== 0) return;
+    const { x, y } = toLogical(ev);
+    world.handleClick(x, y);
   });
 
-  // The inventory strip lives in the renderer; it reports clicks through this hook.
-  function reportInventoryClick(itemId) { inventoryClick = itemId; }
+  canvas.addEventListener('contextmenu', (ev) => ev.preventDefault());
 
-  return {
-    mouse() { return mouse; },
-    hoveredHotspot() {
-      if (!mouse.inside) return null;
-      return world.hotspotAt(mouse.x, mouse.y);
-    },
-    takeClick() { const c = clicked; clicked = null; return c; },
-    takeInventoryClick() { const c = inventoryClick; inventoryClick = null; return c; },
-    takeActions() { const a = actions; actions = 0; return a; },
-    reportInventoryClick,
+  window.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape') {
+      if (world.state.currentLine) world.advanceDialogue();
+      else world.state.selected = null;
+    } else if (ev.key === 'm' || ev.key === 'M') {
+      world.sfx.toggleMute();
+    }
+  });
+
+  // The render loop reads the label each frame; keep it fresh even when
+  // the pointer sits still and the world changes under it.
+  world.refreshHoverLabel = () => {
+    world.hover.label = cursorLabel();
   };
 }
